@@ -17,7 +17,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Zig ${{ env.ZIG_VERSION }} (checksum-verified)
         shell: pwsh
@@ -43,7 +43,7 @@ jobs:
           } | Set-Content build\SHA256SUMS.txt -Encoding ascii
           Get-Content build\SHA256SUMS.txt
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: WattTray
           path: |
