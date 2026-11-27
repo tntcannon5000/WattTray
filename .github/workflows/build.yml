@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish releases from version tags
+
+env:
+  ZIG_VERSION: 0.17.1
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Zig ${{ env.ZIG_VERSION }} (checksum-verified)
+        shell: pwsh
+        run: |
+          $index = Invoke-RestMethod https://ziglang.org/download/index.json
+          $entry = $index.$env:ZIG_VERSION.'x86_64-windows'
+          if (-not $entry) { throw "Zig $env:ZIG_VERSION not found in the download index" }
+          Invoke-WebRequest $entry.tarball -OutFile zig.zip
+          $hash = (Get-FileHash zig.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $entry.shasum) { throw "Zig archive checksum mismatch: $hash" }
+          Expand-Archive zig.zip -DestinationPath tools
+          Remove-Item zig.zip
+
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem build\*.exe | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content build\SHA256SUMS.txt -Encoding ascii
+          Get-Content build\SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WattTray
+          path: |
+            build/WattTray-Setup.exe
+            build/WattTray.exe
+            build/SHA256SUMS.txt
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $notes = if (Test-Path "docs/release-notes/$tag.md") { "docs/release-notes/$tag.md" } else { $null }
+          $ghArgs = @($tag, 'build/WattTray-Setup.exe', 'build/SHA256SUMS.txt', '--title', "WattTray $tag")
+          if ($notes) { $ghArgs += @('--notes-file', $notes) } else { $ghArgs += '--generate-notes' }
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) { gh release upload $tag build/WattTray-Setup.exe build/SHA256SUMS.txt --clobber }
+          else { gh release create @ghArgs }

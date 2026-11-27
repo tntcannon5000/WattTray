@@ -1,0 +1,11 @@
+# build output
+build/
+*.pdb
+*.lib
+# local toolchain and caches
+tools/zig-*/
+tools/cache/
+# scratch output from the dev tools
+tools/*.done
+tools/*.txt
+tools/out/
